@@ -71,11 +71,18 @@ ROOT_URLCONF = "config.urls"
 # Настройки шаблонизаторов Django (необходимы для работы админки и интерфейса Swagger UI)
 TEMPLATES = [
     {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",  # Стандартный движок шаблонов Django
-        "DIRS": [],                                                    # Дополнительные папки с шаблонами (не требуются для API)
-        "APP_DIRS": True,                                              # Искать шаблоны внутри папок templates/ каждого приложения
+        # Используем стандартный шаблонизатор Django
+        "BACKEND": "django.template.backends.django.DjangoTemplates",  # Стандартный движок шаблонов Django.
+        # Указываем путь к общей папке templates в корне проекта, для кастомного шаблона swagger_ui_ru.html
+        "DIRS": [BASE_DIR / 'templates'],  # Дополнительные папки с шаблонами (не требуются для API)
+        # Разрешаем автоматический поиск шаблонов внутри папок templates каждого приложения
+        "APP_DIRS": True,
+        # Дополнительные параметры конфигурации для движка шаблонов Django
         "OPTIONS": {
-            "context_processors": [                                    # Функции, автоматически передающие переменные в шаблоны
+            # Список функций (контекст-процессоров), которые автоматически добавляют
+            # базовые переменные (запрос, текущего пользователя, сообщения и др.)
+            # в контекст любого рендерящегося HTML-шаблона
+            "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",

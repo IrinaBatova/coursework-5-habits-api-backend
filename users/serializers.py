@@ -18,11 +18,11 @@ class UserSerializer(serializers.ModelSerializer[User]):
     class Meta:
         model = User  # Указываем модель, на основе которой строится сериализатор
         # Список полей модели, которые будут участвовать в сериализации и десериализации
-        fields = ("id", "email", "password", "first_name", "last_name", "tg_chat_id")
+        fields: tuple[str, ...] = ("id", "email", "password", "first_name", "last_name", "tg_chat_id")
         # Дополнительные параметры безопасности для отдельных полей:
         # write_only=True означает, что пароль принимается при регистрации/обновлении,
         # но никогда не возвращается в JSON-ответах сервера
-        extra_kwargs = {"password": {"write_only": True}}
+        extra_kwargs: dict[str, Any] = {"password": {"write_only": True}}
 
     # Переопределяем стандартный метод create() сериализатора:
     # стандартный метод сохранил бы пароль в базу открытым текстом,
