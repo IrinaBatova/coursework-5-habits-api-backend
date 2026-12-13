@@ -1,16 +1,19 @@
 """
-ASGI config for config project.
+Конфигурация ASGI для проекта config.
 
-It exposes the ASGI callable as a module-level variable named ``application``.
+Она предоставляет вызываемый объект ASGI как переменную уровня модуля с именем `application`.
 
-For more information on this file, see
-https://docs.djangoproject.com/en/6.1/howto/deployment/asgi/
+Подробнее об этом файле можно узнать в документации:
+https://djangoproject.com
 """
 
 import os
 
 from django.core.asgi import get_asgi_application
+from django.core.handlers.asgi import ASGIHandler
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+# Устанавливаем модуль настроек Django по умолчанию для работы ASGI-приложения
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-application = get_asgi_application()
+# Инициализируем и сохраняем объект ASGI-приложения для обработки асинхронных запросов
+application: ASGIHandler = get_asgi_application()

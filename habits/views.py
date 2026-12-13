@@ -9,6 +9,7 @@ from habits.paginators import HabitPagination
 from habits.permissions import IsOwner
 from habits.serializers import HabitSerializer
 
+
 # ViewSet для полного управления личными привычками текущего пользователя (CRUD + пагинация по 5 штук)
 class HabitViewSet(ModelViewSet):
     """Контроллер для просмотра, создания, редактирования и удаления личных привычек."""
@@ -27,6 +28,7 @@ class HabitViewSet(ModelViewSet):
     # При создании новой привычки автоматически привязываем её к текущему авторизованному пользователю
     def perform_create(self, serializer: BaseSerializer) -> None:
         serializer.save(user=self.request.user)
+
 
 # Отдельный контроллер (только для чтения GET) для просмотра публичных привычек всех пользователей
 class PublicHabitListAPIView(ListAPIView):

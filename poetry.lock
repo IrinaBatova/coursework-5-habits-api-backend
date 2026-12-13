@@ -722,6 +722,18 @@ yaml = ["PyYAML (==6.0.3)"]
 zookeeper = ["kazoo (==2.11.0)"]
 
 [[package]]
+name = "packaging"
+version = "26.4"
+description = "Core utilities for Python packages"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"},
+    {file = "packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a"},
+]
+
+[[package]]
 name = "prompt-toolkit"
 version = "3.0.53"
 description = "Library for building powerful interactive command lines in Python"
@@ -1347,4 +1359,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13"
-content-hash = "6ee159ebd76871812f0690509ebb665d1d3cd3d01401ffcf59ad3f158f130068"
+content-hash = "7c0c2590448035f73ac50644c3eed94bf2534570734a72e63490126254f8b425"

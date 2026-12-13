@@ -9,6 +9,7 @@ from habits.validators import (
     TimeToCompleteValidator,
 )
 
+
 # Сериализатор для модели Habit, объединяющий преобразование данных и все 5 бизнес-валидаторов
 class HabitSerializer(serializers.ModelSerializer):
     """Сериализатор для создания, просмотра и редактирования привычек."""

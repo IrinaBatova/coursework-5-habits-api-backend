@@ -1,5 +1,6 @@
 from rest_framework.pagination import PageNumberPagination
 
+
 # Класс постраничного вывода привычек (по требованию ТЗ — ровно 5 привычек на одну страницу)
 class HabitPagination(PageNumberPagination):
     """Пагинатор для вывода списка привычек по 5 элементов на страницу."""

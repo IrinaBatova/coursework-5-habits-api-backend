@@ -1,16 +1,19 @@
 """
-WSGI config for config project.
+Конфигурация WSGI для проекта config.
 
-It exposes the WSGI callable as a module-level variable named ``application``.
+Она предоставляет вызываемый объект WSGI как переменную уровня модуля с именем `application`.
 
-For more information on this file, see
-https://docs.djangoproject.com/en/6.1/howto/deployment/wsgi/
+Подробнее об этом файле можно узнать в документации:
+https://djangoproject.com
 """
 
 import os
 
+from django.core.handlers.wsgi import WSGIHandler
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+# Устанавливаем модуль настроек Django по умолчанию для работы WSGI-приложения
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-application = get_wsgi_application()
+# Инициализируем и сохраняем объект WSGI-приложения для обработки синхронных запросов
+application: WSGIHandler = get_wsgi_application()

@@ -11,11 +11,12 @@ class CustomUserManager(UserManager["User"]):
 
     # Метод создания обычного пользователя
     def create_user(
-            self,
-            email: str | None = None,
-            password: str | None = None,
-            **extra_fields: Any,
+        self,
+        email: str | None = None,
+        password: str | None = None,
+        **extra_fields: Any,
     ) -> "User":
+
         # Проверяем, что email передан (без него регистрация невозможна)
         if not email:
             raise ValueError("Электронная почта должна быть указана")
@@ -31,11 +32,12 @@ class CustomUserManager(UserManager["User"]):
 
     # Метод создания суперпользователя (через команду createsuperuser)
     def create_superuser(
-            self,
-            email: str | None = None,
-            password: str | None = None,
-            **extra_fields: Any,
+        self,
+        email: str | None = None,
+        password: str | None = None,
+        **extra_fields: Any,
     ) -> "User":
+
         # Устанавливаем обязательные флаги прав администратора и суперпользователя по умолчанию
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
@@ -102,4 +104,3 @@ class User(AbstractUser):
 
     def __str__(self) -> str:
         return str(self.email)
-

@@ -4,6 +4,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+
 # Кастомный класс прав доступа: разрешает просмотр, изменение и удаление объекта
 # исключительно тому пользователю, который является его создателем (владельцем)
 class IsOwner(BasePermission):
