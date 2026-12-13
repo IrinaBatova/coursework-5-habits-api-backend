@@ -60,25 +60,12 @@ class User(AbstractUser):
     username = None
 
     # Уникальный email, который становится основным идентификатором при входе
-    email = models.EmailField(
-        unique=True,
-        verbose_name="Электронная почта"
-    )
+    email = models.EmailField(unique=True, verbose_name="Электронная почта")
 
     # Необязательные дополнительные поля профиля
-    phone = models.CharField(
-        max_length=20,
-        blank=True,
-        null=True,
-        verbose_name="Номер телефона"
-    )
+    phone = models.CharField(max_length=20, blank=True, null=True, verbose_name="Номер телефона")
 
-    city = models.CharField(
-        max_length=150,
-        blank=True,
-        null=True,
-        verbose_name="Город"
-    )
+    city = models.CharField(max_length=150, blank=True, null=True, verbose_name="Город")
 
     # Идентификатор чата пользователя в Telegram, куда бот будет присылать напоминания о привычках
     tg_chat_id = models.CharField(

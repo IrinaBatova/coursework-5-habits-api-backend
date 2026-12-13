@@ -194,10 +194,14 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
 
 # Настройки CORS (Cross-Origin Resource Sharing) для безопасного подключения фронтенда к API
 # Список разрешённых доменов фронтенда, которым браузер разрешит отправлять запросы к нашему серверу (берём из .env)
-CORS_ALLOWED_ORIGINS: list[str] = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+CORS_ALLOWED_ORIGINS: list[str] = os.getenv(
+    "CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+).split(",")
 
 # Список доверенных доменов для защиты от CSRF-атак при работе с формами и админкой
-CSRF_TRUSTED_ORIGINS: list[str] = os.getenv("CSRF_TRUSTED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+CSRF_TRUSTED_ORIGINS: list[str] = os.getenv(
+    "CSRF_TRUSTED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+).split(",")
 
 # Настройки для Celery и Redis (очередь фоновых и периодических задач)
 # URL-адрес брокера сообщений Redis, куда Django складывает задачи для воркеров Celery
@@ -222,7 +226,9 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
 }
 
 # Настройки интеграции с Telegram Bot API для отправки напоминаний пользователям
-TELEGRAM_BOT_TOKEN: str | None = os.getenv("TELEGRAM_BOT_TOKEN")  # Секретный токен нашего бота от @BotFather (берём из .env)
+TELEGRAM_BOT_TOKEN: str | None = os.getenv(
+    "TELEGRAM_BOT_TOKEN"
+)  # Секретный токен нашего бота от @BotFather (берём из .env)
 TELEGRAM_URL: str = os.getenv("TELEGRAM_URL", "https://telegram.org")  # Базовый адрес официального Bot API Telegram
 TELEGRAM_PROXY_URL: str = os.getenv(
     "TELEGRAM_PROXY_URL", ""
