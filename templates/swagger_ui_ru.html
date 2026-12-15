@@ -1,0 +1,66 @@
+{# Наследуем базовый шаблон Swagger UI из библиотеки drf-spectacular #}
+{% extends "drf_spectacular/swagger_ui.html" %}
+
+{% block body %}
+  {# Сохраняем всё стандартное содержимое блока body родительского шаблона #}
+  {{ block.super }}
+
+  <script>
+    // Словарь перевода стандартных фраз интерфейса Swagger UI
+    // Ключ — точный текст на английском, значение — перевод на русский
+    const dict = {
+      "Authorize": "Авторизоваться",
+      "Available authorizations": "Доступная авторизация",
+      "Logout": "Выйти",
+      "Close": "Закрыть",
+      "Try it out": "Попробовать",
+      "Cancel": "Отмена",
+      "Execute": "Выполнить",
+      "Clear": "Очистить",
+      "Parameters": "Параметры",
+      "No parameters": "Нет параметров",
+      "Request body": "Тело запроса",
+      "required": "обязательно",
+      "Responses": "Ответы",
+      "Code": "Код",
+      "Description": "Описание",
+      "Links": "Ссылки",
+      "No links": "Нет ссылок",
+      "Example Value": "Пример",
+      "Schema": "Схема",
+      "Download": "Скачать",
+      "Schemas": "Модели данных (Schemas)",
+      "Server response": "Ответ сервера",
+      "Response body": "Тело ответа",
+      "Response headers": "Заголовки ответа",
+      "Request URL": "URL запроса",
+      "Curl": "Curl-запрос"
+    };
+
+    // Рекурсивная функция для обхода элементов страницы и подмены текста по словарю
+    function translateNode(node) {
+      // Проверяем, является ли текущий узел обычным текстом (тип TEXT_NODE)
+      if (node.nodeType === Node.TEXT_NODE) {
+        // Убираем лишние пробелы и переносы строк по краям
+        const text = node.nodeValue.trim();
+
+        // Если фраза есть в словаре, заменяем английский текст на русский
+        if (dict[text]) {
+          node.nodeValue = node.nodeValue.replace(text, dict[text]);
+        }
+      } else {
+        // Если это HTML-тег (кнопка, блок, заголовок), проверяем все вложенные в него узлы
+        node.childNodes.forEach(translateNode);
+      }
+    }
+
+    // Создаем наблюдатель за изменениями DOM-дерева, так как Swagger отрисовывает интерфейс динамически
+    const observer = new MutationObserver((mutations) => {
+      // Перебираем все зафиксированные изменения и запускаем перевод для каждого нового элемента
+      mutations.forEach((m) => m.addedNodes.forEach(translateNode));
+    });
+
+    // Запускаем отслеживание добавления новых элементов (childList) по всей глубине документа (subtree)
+    observer.observe(document.body, { childList: true, subtree: true });
+  </script>
+{% endblock %}
