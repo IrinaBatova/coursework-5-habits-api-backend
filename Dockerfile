@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # 4. Установка Poetry прямо внутрь контейнера. Флаг --no-cache-dir запрещает сохранять временные установочные файлы.
-RUN pip install --no-cache-dir poetry
+RUN pip install --no-cache-dir "poetry>=2.0.0"
 
 # 5. Отключаем создание виртуальных окружений в Poetry. Эта команда заставляет Poetry ставить все библиотеки глобально
 # в систему контейнера, потому что контейнер — это уже изолированная система.

@@ -1,0 +1,167 @@
+# ==============================================================================
+# ФАЙЛ: docker-compose.yml
+# НАЗНАЧЕНИЕ: «Командный центр» проекта. Описывает все 6 сервисов (контейнеров),
+# связывает их в единую внутреннюю сеть и позволяет запустить весь проект одной командой:
+# docker compose up -d --build
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. СЕРВИС БАЗЫ ДАННЫХ POSTGRESQL
+  # ----------------------------------------------------------------------------
+  db:
+    # Берём готовый официальный образ PostgreSQL 16 на базе лёгкого Alpine Linux
+    image: postgres:16-alpine
+    # Автоматически перезапускать контейнер при сбое или перезагрузке сервера
+    restart: always
+    # Передаём параметры создания базы данных из файла .env
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # Подключаем постоянный том (виртуальную флешку), чтобы данные пользователей
+    # и привычек не стирались при пересборке или остановке контейнеров
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    # Открываем порт 5432 только ВНУТРИ закрытой сети Docker (снаружи база недоступна)
+    expose:
+      - "5432"
+    # Проверка здоровья (healthcheck): Docker каждые 5 секунд проверяет,
+    # действительно ли PostgreSQL запустился и готов принимать подключения
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 2. СЕРВИС БРОКЕРА СООБЩЕНИЙ И КЭША REDIS
+  # ----------------------------------------------------------------------------
+  redis:
+    # Берём лёгкий официальный образ Redis 7
+    image: redis:7-alpine
+    restart: always
+    # Сохраняем состояние очередей на постоянный том
+    volumes:
+      - redis_data:/data
+    # Открываем порт 6379 только внутри сети Docker для Django и Celery
+    expose:
+      - "6379"
+    # Проверка готовности Redis принимать команды (должен ответить PONG)
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 3. ОСНОВНОЕ ВЕБ-ПРИЛОЖЕНИЕ DJANGO (НА СЕРВЕРЕ GUNICORN)
+  # ----------------------------------------------------------------------------
+  web:
+    # Собираем образ из нашего корневого Dockerfile (текущая папка ".")
+    build: .
+    restart: always
+    # Команда запуска при старте контейнера:
+    # 1) python manage.py migrate — автоматически применяет все миграции к базе данных;
+    # 2) python manage.py collectstatic --noinput — собирает CSS/JS в папку /app/staticfiles;
+    # 3) gunicorn ... — запускает боевой WSGI-сервер на внутреннем порту 8000.
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    # Подключаем общие тома для статики и медиа, чтобы Nginx мог забирать их напрямую
+    volumes:
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    # Открываем порт 8000 только внутри сети Docker (снаружи в него стучится только Nginx)
+    expose:
+      - "8000"
+    # Загружаем все переменные окружения (SECRET_KEY, токены Telegram и др.) из файла .env
+    env_file:
+      - .env
+    # Переопределяем адреса хостов БД и Redis на имена сервисов внутри сети Docker
+    environment:
+      - DB_HOST=db
+      - REDIS_HOST=redis
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    # Ждём, пока база данных и Redis не пройдут проверку healthcheck (не станут healthy)
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # 4. ОБРАБОТЧИК ФОНОВЫХ ЗАДАЧ CELERY WORKER
+  # ----------------------------------------------------------------------------
+  celery:
+    # Использует тот же самый Docker-образ, что и сервис web
+    build: .
+    restart: always
+    # Запускаем воркер Celery, который слушает очереди Redis и отправляет напоминания
+    command: celery -A config worker --loglevel=info
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=db
+      - REDIS_HOST=redis
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # 5. ПЛАНИРОВЩИК ПЕРИОДИЧЕСКИХ ЗАДАЧ CELERY BEAT
+  # ----------------------------------------------------------------------------
+  celery-beat:
+    # Использует тот же Docker-образ Django
+    build: .
+    restart: always
+    # Запускаем планировщик расписаний. Флаг -s /tmp/celerybeat-schedule сохраняет
+    # файл расписания во временную папку внутри контейнера, чтобы не было ошибок прав доступа.
+    command: celery -A config beat --loglevel=info -s /tmp/celerybeat-schedule
+    env_file:
+      - .env
+    environment:
+      - DB_HOST=db
+      - REDIS_HOST=redis
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # 6. ВХОДНОЙ ОБРАТНЫЙ ПРОКСИ-СЕРВЕР NGINX
+  # ----------------------------------------------------------------------------
+  nginx:
+    # Собираем образ Nginx из папки ./nginx (там лежит наш nginx/Dockerfile и nginx.conf)
+    build: ./nginx
+    restart: always
+    # Единственный контейнер, который открыт наружу: связываем 80-й порт компьютера/сервера
+    # с 80-м портом контейнера Nginx
+    ports:
+      - "80:80"
+    # Подключаем те же самые общие тома со статикой и медиа, что и у сервиса web
+    volumes:
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    # Nginx запускается после старта веб-приложения web
+    depends_on:
+      - web
+
+# ==============================================================================
+# ОБЪЯВЛЕНИЕ ПОСТОЯННЫХ ТОМОВ (VOLUMES)
+# Эти виртуальные хранилища управляются самим Docker и сохраняют данные между запусками.
+# ==============================================================================
+volumes:
+  pg_data:        # Хранилище данных базы PostgreSQL
+  redis_data:     # Хранилище данных Redis
+  static_volume:  # Общая папка статики между контейнерами web и nginx
+  media_volume:   # Общая папка медиафайлов между контейнерами web и nginx
