@@ -1,0 +1,205 @@
+# ==============================================================================
+# ФАЙЛ: .github/workflows/ci_cd.yml
+# НАЗНАЧЕНИЕ: Автоматический конвейер CI/CD в GitHub Actions.
+# Состоит из 4 последовательных этапов (jobs):
+#   1. lint         — проверка стиля и чистоты кода линтером Ruff;
+#   2. test         — запуск автотестов Django с живыми PostgreSQL и Redis;
+#   3. build-docker — тестовая сборка Docker-образов (Django и Nginx);
+#   4. deploy       — автоматическое развёртывание на сервер Yandex Cloud по SSH
+#                     (запускается только при слиянии кода в основную ветку main).
+# ==============================================================================
+
+# Название всего процесса (workflow), которое будет отображаться во вкладке Actions на GitHub
+name: CI/CD Pipeline (Docker & Deploy)
+
+# Условия запуска пайплайна:
+# - При любом пуше в ветки main, develop и рабочие ветки feature/*
+# - При создании или обновлении Pull Request в ветки main и develop
+on:
+  # Запуск при отправке коммитов (git push) в ветки main, develop или рабочие ветки feature/*
+  push:
+    branches: [ main, develop, "feature/*" ]
+  # Запуск при создании или обновлении Pull Request в ветки main или develop
+  pull_request:
+    branches: [ main, develop ]
+
+# Список задач (jobs), которые должен выполнить робот GitHub. Когда делаем git push, GitHub запускает у себя в облаке
+# собственный чистый сервер с операционной системой Ubuntu (ubuntu-latest). Именно на нём выполняются задачи
+# lint (проверка линтером) и test (прогон тестов). Причем для каждой отдельной задачи (job) GitHub запускает свою
+# собственную чистую виртуальную машину ubuntu-latest, а сразу после завершения задачи полностью уничтожает её.
+jobs:
+  # ============================================================================
+  # ЗАДАЧА 1: Проверка качества и стиля кода с помощью линтера Ruff
+  # ============================================================================
+  lint:
+    name: Проверка кода линтером (Ruff)
+    # Виртуальная машина GitHub (ubuntu-latest), на которой запускается проверка (свежая Ubuntu)
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Скачиваем код репозитория на виртуальный сервер GitHub Actions
+      - name: Получение исходного кода (Checkout)
+        # checkout@v4 это готовый плагин от разработчиков GitHub, официальная мини-программы (экшен), которая лежит в
+        # открытом доступе на GitHub Marketplace. Скачивать и устанавливать не нужно. Слово uses: говорит системе
+        # GitHub Actions самой подгрузить их во время запуска.
+        uses: actions/checkout@v4
+
+      # 2. Устанавливаем Python 3.13 (как указано в pyproject.toml)
+      - name: Установка Python 3.13
+        # тоже экшен
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # 3. Устанавливаем Poetry 2.x и все зависимости проекта (включая группу develop с Ruff)
+      - name: Установка Poetry и зависимостей
+        run: |
+          # Устанавливаем сам poetry (указываем версию 2.0+, так как pyproject.toml создан в Poetry 2.x)
+          pip install "poetry>=2.0.0"
+          # Настраиваем config на установку всего прямо в основной Python системы.
+          # Отмена создания папки .venv, т.к. ubuntu-latest создаётся под одну задачу и сразу удаляется после выполнения.
+          poetry config virtualenvs.create false
+          # Устанавливаем библиотеки из pyproject.toml, --no-interaction без вопросов
+          poetry install --no-interaction
+
+      # 4. Запускаем проверку кода по правилам из pyproject.toml, если есть ошибки — пайплайн остановится
+      - name: Запуск Ruff check
+        run: ruff check .
+
+  # ===============================================================================================
+  # ЗАДАЧА 2 (CI): Запуск авто тестов Django с временной базой данных PostgreSQL в контейнере REDIS
+  # ===============================================================================================
+  test:
+    name: Запуск тестов Django
+    runs-on: ubuntu-latest
+    # Запускаем тесты только если линтер в задаче 1 прошёл без единой ошибки
+    needs: lint
+
+    # Поднимаем временный Docker-контейнер с PostgreSQL и Redis специально для прогона тестов
+    services: # специальный раздел GitHub Actions для запуска фоновых программ
+      postgres: # произвольное имя сервиса внутри файла ci_cd.yml
+        image: postgres:16-alpine # указываем какой готовый образ скачать из официального каталога Docker Hub
+        env:
+          POSTGRES_DB: test_habits_db # автоматически создать базу данных с именем test_db
+          POSTGRES_USER: postgres # создать суперпользователя с логином postgres
+          POSTGRES_PASSWORD: test_password # задать пароль для временных тестов (можно использовать любой простой пароль)
+        # Пробрасываем сетевой порт 5432 из закрытого контейнера на саму машину ubuntu-latest,
+        # чтобы Django-проект мог постучаться в базу по адресу localhost:5432
+        ports:
+          - 5432:5432
+        # Проверка готовности базы данных перед запуском тестов
+        # Дополнительные параметры контейнера (знак >- склеивает следующие строки в одну команду)
+        # --health-cmd pg_isready — проверка запуска БД встроенными утилитами PostgreSQL
+        # --health-interval 10s — повторять эту проверку каждые 10 секунд
+        # --health-timeout 5s — ждать ответа от БД не дольше 5 секунд за одну попытку
+        # --health-retries 5 — сделать максимум 5 попыток; если БД не ответит за это время, считать запуск проваленным
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis: # временный контейнер брокера сообщений Redis для тестов Celery
+        image: redis:7-alpine # скачиваем лёгкий официальный образ Redis 7
+        # Пробрасываем стандартный порт 6379, чтобы Celery мог подключаться по адресу redis://localhost:6379
+        ports:
+          - 6379:6379
+        # Проверка готовности Redis принимать команды (утилита redis-cli ping должна ответить PONG)
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5    
+
+    steps:
+      - name: Получение исходного кода (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Установка Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Установка Poetry и зависимостей
+        run: |
+          pip install --upgrade pip
+          pip install "poetry>=2.0.0"
+          poetry config virtualenvs.create false
+          poetry install --no-root --no-interaction --no-ansi
+
+      # Прогоняем все тесты проекта, передавая безопасные тестовые переменные окружения
+      - name: Выполнение тестов (manage.py test)
+        # Переменные окружения для тестового запуска (заменяют файл .env, его нет на GitHub). Названия должны совпадать.
+        env:
+          SECRET_KEY: django-insecure-ci-test-secret-key-for-github-actions
+          DEBUG: "True"
+          ALLOWED_HOSTS: "127.0.0.1,localhost"
+          DB_NAME: test_habits_db # из блока services
+          DB_USER: postgres
+          DB_PASSWORD: test_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          REDIS_HOST: 127.0.0.1
+          TELEGRAM_BOT_TOKEN: 123456789:test_telegram_bot_token
+          TELEGRAM_URL: https://api.telegram.org
+          TELEGRAM_PROXY_URL: ""
+          CSRF_TRUSTED_ORIGINS: "http://localhost,http://127.0.0.1"
+          # Стандартные адреса подключения к локальному Redis, которые здесь работают как заглушки, чтобы Django смог
+          # спокойно запуститься без реального сервера Redis, если в тестах мы к Redis реально не подключаемся.
+          CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+          CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/0
+        run: python manage.py test
+
+  # ============================================================================
+  # ЗАДАЧА 3 (CI): Проверка сборки Docker-образов (Django и Nginx)
+  # ============================================================================
+  build-docker:
+    name: Проверка сборки Docker-образов
+    runs-on: ubuntu-latest
+    # Запускаем сборку образов только после успешного прохождения тестов в задаче 2 (test)
+    needs: test
+
+    steps:
+      - name: Получение исходного кода (Checkout)
+        # Скачиваем код репозитория на виртуальную машину GitHub Actions
+        uses: actions/checkout@v4
+
+      # Проверяем, что оба наших Dockerfile (основной для Django и отдельный для Nginx) собираются без ошибок.
+      # Это гарантирует, что на боевом сервере docker compose up --build не сломается при сборке.
+      - name: Сборка Docker-образов (web и nginx)
+        run: |
+          docker build -t habits-web:test .
+          docker build -t habits-nginx:test ./nginx
+
+  # =======================================================================================================
+  # ЗАДАЧА 4 (CD): Автоматический деплой (выкладка) на удалённый сервер в Yandex Cloud через Docker Compose
+  # =======================================================================================================
+  deploy:
+    name: Деплой на сервер Yandex Cloud (Docker Compose)
+    runs-on: ubuntu-latest
+    # Запускаем деплой только если проверка сборки Docker-образов прошла успешно
+    needs: build-docker
+    # Выкладываем код на сервер только при реальном push в ветку main
+    # (при обычном Pull Request и в ветках feature/* деплой не делаем)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      # Подключаемся к виртуальной машине в Yandex Cloud по SSH с помощью готового модуля appleboy/ssh-action
+      # и обновляем контейнеры. Берём IP, логин и приватный ключ из зашифрованных секретов репозитория
+      - name: Подключение по SSH и перезапуск Docker Compose
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            # Команды, которые выполнятся на облачном сервере после успешного подключения
+            # Переходим в папку нового проекта на сервере
+            cd /home/ubuntu/coursework-5-habits-api-backend
+            # Скачиваем свежие изменения из той ветки, в которую был сделан push (main или develop)
+            git pull origin ${{ github.ref_name }}
+            # Пересобираем и перезапускаем все 6 контейнеров (db, redis, web, celery, celery-beat, nginx) в фоновом 
+            # режиме. Команды migrate и collectstatic выполнятся автоматически внутри контейнера web при его запуске.
+            docker compose up -d --build
+            # Удаляем старые неиспользуемые слои Docker-образов, чтобы не забивать диск сервера
+            docker image prune -f
